@@ -48,7 +48,8 @@ class agent():
 
         # load pi policy
         if 'pi05' in args.policy_type:
-            config = config_pi.get_config("pi05_droid")
+            # config = config_pi.get_config("pi05_droid")
+            config = config_pi.get_config("pi05_libero")
             # checkpoint_dir = '/cephfs/shared/llm/openpi/openpi-assets-preview/checkpoints/pi05_droid' 
         elif 'pi0fast' in args.policy_type:
             config = config_pi.get_config("pi0fast_droid")
@@ -236,27 +237,64 @@ class agent():
         image2 = torch.nn.functional.interpolate(image2.permute(2, 0, 1).unsqueeze(0).float(), size=(180, 320), mode='bilinear', align_corners=False).squeeze(0).permute(1, 2, 0).to(torch.uint8)
         image1 = image1.numpy()  # convert back to numpy array
         image2 = image2.numpy()  # convert back to numpy array
+        # Fix key names to match OpenPI model expectations
+        # OpenPI expects: observation/image, observation/wrist_image, observation/state
         example = {
-            "observation/exterior_image_1_left": image_tools.resize_with_pad(image1, 224, 224),
-            "observation/wrist_image_left": image_tools.resize_with_pad(image2, 224, 224),
-            "observation/joint_position": joints[:7],
-            "observation/gripper_position": joints[-1:],
+            "observation/image": image_tools.resize_with_pad(image1, 224, 224),  # base image
+            "observation/wrist_image": image_tools.resize_with_pad(image2, 224, 224),  # wrist image
+            "observation/state": joints,  # full state (joint + gripper)
             "prompt": text,
         }
-        action_chunk = self.policy.infer(example)["actions"] #(10,8) velocity
+        action_chunk = self.policy.infer(example)["actions"] #(10,7) or (10,8) velocity
+        
+        # Debug: print actual shape
+        print(f"[DEBUG] action_chunk.shape={action_chunk.shape}, policy_type={self.args.policy_type}")
 
         # action adapater
         current_joint = joints[None,:][:,:7]
         current_gripper = joints[None,:][:,7:]
-        if 'pi05' in self.args.policy_type:
-            idx = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]  # for dynamics model, we need 15 steps
+        
+        # Extract joint velocity and gripper position
+        num_steps = action_chunk.shape[0]
+        joint_vel = action_chunk[:,:7]  # (num_steps, 7)
+        
+        # Handle gripper: check if action_chunk has gripper column
+        if action_chunk.shape[1] >= 8:
+            gripper_pos = action_chunk[:,7:8]  # (num_steps, 1)
         else:
+            # If no gripper in action_chunk, use current gripper value for all steps
+            print(f"[WARN] action_chunk has no gripper column, using current_gripper={current_gripper[0,0]:.3f} for all steps")
+            gripper_pos = np.repeat(current_gripper, num_steps, axis=0)  # (num_steps, 1)
+        
+        # Handle pi05 requirement: need 15 steps
+        if 'pi05' in self.args.policy_type:
+            if num_steps < 15:
+                # Pad with last step to get 15 steps
+                print(f"[WARN] pi05 needs 15 steps but got {num_steps}, padding with last step")
+                last_joint_vel = joint_vel[-1:]  # (1, 7)
+                last_gripper_pos = gripper_pos[-1:]  # (1, 1)
+                joint_vel = np.concatenate([joint_vel, np.repeat(last_joint_vel, 15 - num_steps, axis=0)], axis=0)  # (15, 7)
+                gripper_pos = np.concatenate([gripper_pos, np.repeat(last_gripper_pos, 15 - num_steps, axis=0)], axis=0)  # (15, 1)
+            elif num_steps > 15:
+                # Truncate to 15 steps
+                joint_vel = joint_vel[:15]
+                gripper_pos = gripper_pos[:15]
+            # For pi05, use all 15 steps directly (no need for idx)
+            # joint_vel and gripper_pos are already (15, 7) and (15, 1)
+        else:
+            # For other policy types, use idx to repeat last step
             idx = [0,1,2,3,4,5,6,7,8,9,9,9,9,9,9]
-        # policy output joint velocity and gripper position
-        joint_vel = action_chunk[:,:7] # (15, 7)
-        gripper_pos = action_chunk[:,7:] # (15, 1)
-        joint_vel = joint_vel[idx]  # (15, 7)
-        gripper_pos = gripper_pos[idx]  # (15, 1)
+            if num_steps >= 10:
+                joint_vel = joint_vel[idx]  # (15, 7)
+                gripper_pos = gripper_pos[idx]  # (15, 1)
+            else:
+                # If less than 10 steps, pad first then apply idx
+                last_joint_vel = joint_vel[-1:]
+                last_gripper_pos = gripper_pos[-1:]
+                joint_vel = np.concatenate([joint_vel, np.repeat(last_joint_vel, 10 - num_steps, axis=0)], axis=0)
+                gripper_pos = np.concatenate([gripper_pos, np.repeat(last_gripper_pos, 10 - num_steps, axis=0)], axis=0)
+                joint_vel = joint_vel[idx]
+                gripper_pos = gripper_pos[idx]
         gripper_max = self.args.gripper_max
         gripper_pos = np.clip(gripper_pos, 0, gripper_max)
         # calculate future joint positions
@@ -301,7 +339,7 @@ if __name__ == "__main__":
     parser.add_argument('--dataset_meta_info_path', type=str, default=None)
     parser.add_argument('--dataset_names', type=str, default=None)
     parser.add_argument('--task_type', type=str, default=None)
-    parser.add_argument('--pi_ckpt', type=str, default='/cephfs/shared/llm/openpi/openpi-assets-preview/checkpoints/pi05_droid')
+    parser.add_argument('--pi_ckpt', type=str, default='/SSD_DISK/users/wangyuang/Ctrl-World/openpi/ckpt/pi05_libero')
     args_new = parser.parse_args()
 
     args = wm_args(task_type=args_new.task_type)

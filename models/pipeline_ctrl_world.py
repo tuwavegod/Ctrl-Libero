@@ -437,12 +437,19 @@ class CtrlWorldDiffusionPipeline(StableVideoDiffusionPipeline):
 
         # 5. Prepare latent variables
         num_channels_latents = self.unet.config.in_channels
+        # When `history` is provided, its spatial size must match the newly sampled latents before concatenation.
+        # We therefore derive the latent sampling H/W from `history` (latent space) instead of the requested image H/W.
+        latent_height = height
+        latent_width = width
+        if history is not None:
+            latent_height = int(history.shape[-2]) * self.vae_scale_factor
+            latent_width = int(history.shape[-1]) * self.vae_scale_factor
         latents = self.prepare_latents(
             batch_size * num_videos_per_prompt,
             num_frames,
             num_channels_latents,
-            height,
-            width,
+            latent_height,
+            latent_width,
             image_embeddings.dtype,
             device,
             generator,
@@ -476,6 +483,8 @@ class CtrlWorldDiffusionPipeline(StableVideoDiffusionPipeline):
                 latent_model_input = self.scheduler.scale_model_input(latent_model_input, t)
 
                 if history is not None:
+                    # print(f"DEBUG: history shape: {history.shape}")
+                    # print(f"DEBUG: latent_model_input shape: {latent_model_input.shape}")
                     latent_model_input = torch.cat([history, latent_model_input], dim=1) # (bsz*2,frame+F,4,32,32)
 
                 # Concatenate image_latents over channels dimention

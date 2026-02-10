@@ -8,22 +8,22 @@ from dataclasses import dataclass
 class wm_args:
     ########################### training args ##############################
     # model paths
-    svd_model_path = "/cephfs/shared/llm/stable-video-diffusion-img2vid"
-    clip_model_path = "/cephfs/shared/llm/clip-vit-base-patch32"
-    ckpt_path = '/cephfs/cjyyj/code/video_evaluation/output2/exp33_210_s11/checkpoint-10000.pt'
-    pi_ckpt = '/cephfs/shared/llm/openpi/openpi-assets-preview/checkpoints/pi05_droid'
+    svd_model_path = "/SSD_DISK/users/wangyuang/Ctrl-World/ckpt/svd"
+    clip_model_path = "/SSD_DISK/users/wangyuang/Ctrl-World/ckpt/clip"
+    ckpt_path = '/SSD_DISK/users/wangyuang/Ctrl-World/model_ckpt/doird_subset/checkpoint-159000.pt'
+    pi_ckpt = '/SSD_DISK/users/wangyuang/Ctrl-World/openpi/ckpt/pi05_libero'
 
     # dataset parameters
     # raw data
-    dataset_root_path = "dataset_example"
-    dataset_names = 'droid_subset'
+    dataset_root_path = "/SSD_DISK/users/wangyuang/Ctrl-World/libero_test/libero"
+    dataset_names = 'libero'
     # meta info
-    dataset_meta_info_path = 'dataset_meta_info' #'/cephfs/cjyyj/code/video_evaluation/exp_cfg'#'dataset_meta_info'
+    dataset_meta_info_path = '/SSD_DISK/users/wangyuang/Ctrl-World/dataset_meta_info_libero/libero' #'/cephfs/cjyyj/code/video_evaluation/exp_cfg'#'dataset_meta_info'
     dataset_cfgs = dataset_names
     prob=[1.0]
     annotation_name='annotation' #'annotation_all_skip1'
     num_workers=4
-    down_sample=3 # downsample 15hz to 5hz
+    down_sample=2 # downsample 15hz to 5hz
     skip_step = 1
     
 
@@ -39,12 +39,15 @@ class wm_args:
     learning_rate= 1e-5 # 5e-6
     gradient_accumulation_steps = 1
     mixed_precision = 'fp16'
-    train_batch_size = 4
+    train_batch_size = 1
     shuffle = True
     num_train_epochs = 100
-    max_train_steps = 500000
-    checkpointing_steps = 20000
-    validation_steps = 2500
+    # max_train_steps = 500000
+    max_train_steps = 50000
+    # checkpointing_steps = 20000
+    checkpointing_steps = 3000
+    # validation_steps = 2500
+    validation_steps = 1500
     max_grad_norm = 1.0
     # for val
     video_num= 10
@@ -101,7 +104,8 @@ class wm_args:
         # Configure per-task eval sets
         if self.task_type == "replay":
             self.val_dataset_dir = "dataset_example/droid_subset"
-            self.val_id = ["899", "18599","199",]
+            self.val_id = ["99", "199", "299", "399", "499", "599", "699", "799", "899", "999", "1099", "1199", "1299", "1399", "1499", "1599"]
+            # self.val_id = ["899", "18599","199",]
             self.start_idx = [8, 14, 8] * len(self.val_id)
             self.instruction = [""] * len(self.val_id)
             self.task_name = "Rollouts_replay"

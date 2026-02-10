@@ -130,7 +130,7 @@ class CrtlWorld(nn.Module):
         self.vae.requires_grad_(False)
         self.image_encoder.requires_grad_(False)
         self.unet.requires_grad_(True)
-        self.unet.enable_gradient_checkpointing()
+        # self.unet.enable_gradient_checkpointing()  # Disabled for compatibility
 
         # SVD is a img2video model, load a clip text encoder
         from transformers import AutoTokenizer, CLIPTextModelWithProjection

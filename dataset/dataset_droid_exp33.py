@@ -176,19 +176,32 @@ class Dataset_mix(Dataset):
         # stack tokens of multi-view
         cond_cam_id1 = 0
         cond_cam_id2 = 1
-        cond_cam_id3 = 2
         latnt_cond1,_ = self._get_obs(label, rgb_id, cond_cam_id1, pre_encode=True, video_dir=dataset_dir)
         latnt_cond2,_ = self._get_obs(label, rgb_id, cond_cam_id2, pre_encode=True, video_dir=dataset_dir)
-        latnt_cond3,_ = self._get_obs(label, rgb_id, cond_cam_id3, pre_encode=True, video_dir=dataset_dir)
-        latent = torch.zeros((self.args.num_frames+self.args.num_history, 4, 72, 40), dtype=torch.float32)
+        latent = torch.zeros((self.args.num_frames+self.args.num_history, 4, 48, 40), dtype=torch.float32)
         latent[:,:,0:24] =  latnt_cond1
         latent[:,:,24:48] = latnt_cond2
-        latent[:,:,48:72] = latnt_cond3
         data['latent'] = latent.float()
 
         # prepare action cond data
         cartesian_pose = np.array(label['observation.state.cartesian_position'])[state_id]
-        gripper_pose = np.array(label['observation.state.gripper_position'])[state_id][..., np.newaxis]
+        # NOTE: gripper_position can be stored as scalar / [scalar] / [[scalar]] per timestep.
+        # Normalize to shape (T, 1) so it can be concatenated with cartesian_pose (T, 6).
+        gripper_pose = np.array(label['observation.state.gripper_position'])[state_id]
+        if gripper_pose.ndim == 1:
+            # (T,) -> (T,1)
+            gripper_pose = gripper_pose[:, None]
+        elif gripper_pose.ndim == 2:
+            # (T,1) keep; (T,k) keep as-is
+            pass
+        elif gripper_pose.ndim == 3:
+            # (T,1,1) -> squeeze to (T,) then expand back to (T,1)
+            gripper_pose = np.squeeze(gripper_pose)
+            if gripper_pose.ndim == 1:
+                gripper_pose = gripper_pose[:, None]
+        else:
+            raise ValueError(f"Unexpected gripper_position ndim={gripper_pose.ndim}, shape={gripper_pose.shape}")
+
         action = np.concatenate((cartesian_pose, gripper_pose), axis=-1)
         action = self.normalize_bound(action, state_p01, state_p99)
         data['action'] = torch.tensor(action).float()
